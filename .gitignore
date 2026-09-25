@@ -1,6 +1,8 @@
 *.log
 *.swp
+disk*.flp
 .DS_Store
 Thumbs.db
-workspace
-disk*.flp
+workspace*/
+repo*/
+build*/
