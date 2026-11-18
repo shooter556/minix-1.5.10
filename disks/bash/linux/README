@@ -28,12 +28,16 @@ Build (floppy mounted on /fd1):
 Install on the Linux root fs, e.g.:
     cp bash /linux/bin/sh
 Cursor keys: 0.01 sends ESC [ A..D (Home ESC [ H, End ESC [ Y), which
-readline 1.05 does not bind; HOME is /usr/root, so put this in
-/usr/root/.inputrc on the Linux root fs:
+readline 1.05 does not bind, so they type "ABCD".  readline reads
+~/.inputrc at startup and HOME is /usr/root under 0.01, so create it on
+the Linux root fs from Minix (mounted on /linux):
+    cat > /linux/usr/root/.inputrc << 'EOF'
     "\e[A": previous-history
     "\e[B": next-history
     "\e[C": forward-char
     "\e[D": backward-char
     "\e[H": beginning-of-line
     "\e[Y": end-of-line
-(Linus' sh has a Meta-[ handler compiled into its readline instead.)
+    EOF
+In a running bash, C-x C-r rereads it.  (Linus' sh instead has a Meta-[
+handler compiled into its readline, so it needs no .inputrc.)
