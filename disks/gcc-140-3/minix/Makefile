@@ -263,7 +263,7 @@ gcc: gcc.o version.o $(LIBDEPS)
 
 cc1: $(C_OBJS) $(OBJS) $(LIBDEPS)
 	$(CC) $(CFLAGS) $(LDFLAGS) -o cc1 $(C_OBJS) $(OBJS) $(LIBS)
-	chmem +1200000 cc1
+	chmem +900000 cc1
 
 cc1plus: $(CPLUS_OBJS) $(OBJS) $(LIBDEPS)
 	$(CC) $(CFLAGS) $(LDFLAGS) -o cc1plus $(CPLUS_OBJS) $(OBJS) $(LIBS)

@@ -51,7 +51,8 @@ build1() {
 
 build2() {
   echo "==== Build with stage1."
-  test -d stage1 || mk stage1
+  # The 1.37.1-built cc1 crashes (signal 11) on expr.c with only +900000.
+  test -d stage1 || { mk stage1; chmem +300000 stage1/cc1; }
   mk CC="stage1/gcc -Bstage1/" CFLAGS="-O -mstring-insns"
 }
 
@@ -88,6 +89,9 @@ install_gcc() {
     test -f $p-1.37.1 || cp $p $p-1.37.1
   done
   cp gcc /usr/local/bin/gcc
+  # More than this and cc1 no longer fits in 4 MB under a nested make
+  # ("cannot exec gcc-cc1: No more processes").
+  chmem =965536 cc1
   cp cc1 /usr/local/lib/gcc/gcc-cc1
   cp cpp /usr/local/lib/gcc/gcc-cpp
 }
