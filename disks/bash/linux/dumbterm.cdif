@@ -1,0 +1,13 @@
+*** readline/readline.c	2026-11-18 21:18:30.026533073 +0900
+--- readline/readline.c	2026-11-18 21:18:30.094533073 +0900
+***************
+*** 1843,1848 ****
+--- 1843,1850 ----
+    if (tgetent (term_buffer, term) < 0)
+      {
+        dumb_term = 1;
++       screenwidth = 79;		/* used as a divisor by the redisplay */
++       screenheight = 24;
+        return;
+      }
+  

@@ -1,0 +1,39 @@
+Bash 1.05 for Linux 0.01, cross-built on Minix-386.
+
+Linus' 0.01 /bin/sh is bash 1.05 (build 6) configured like this: original
+1.05 sources (not awb's Minix patches), SYSV (termio, no job control),
+gcc-1.40 -mstring-insns, Minix library + int $0x80 libc.
+
+Needs: gcc-1.40, gld, bison, and the libc from disk linux001libc
+installed in /usr/local/linux (include/, lib/libc.a, lib/crt0.o).
+
+linux.cdif  - shell.c:   SIGBUS/SIGSYS do not exist in 0.01
+            - general.c: libc already has bcopy/index/rindex
+            - config.h:  /usr/bin in the default PATH (as in Linus' sh)
+            - readline.c: "c_cc[VKILL]l" typo in the SYSV code
+dumbterm.cdif - readline: with no /etc/termcap (0.01 has none) tgetent fails
+              and screenwidth stays 0, then the redisplay divides by
+              screenwidth/3: "divide error" at the first prompt.
+Makefile    - replaces the bash Makefile; links with gld against the
+              Linux libc, readline objects built in the same make.
+
+Build (floppy mounted on /fd1):
+    cp /fd1/bash105.tar.Z /usr/tmp; cd /usr/tmp
+    16bcompress -d bash105.tar.Z; tar xf bash105.tar; rm bash105.tar
+    mv bash-1.05 bash-linux; cd bash-linux
+    patch -p0 < /fd1/linux/linux.cdif
+    patch -p0 < /fd1/linux/dumbterm.cdif
+    cp /fd1/linux/Makefile Makefile
+    make                    (again if make runs out of memory)
+Install on the Linux root fs, e.g.:
+    cp bash /linux/bin/sh
+Cursor keys: 0.01 sends ESC [ A..D (Home ESC [ H, End ESC [ Y), which
+readline 1.05 does not bind; HOME is /usr/root, so put this in
+/usr/root/.inputrc on the Linux root fs:
+    "\e[A": previous-history
+    "\e[B": next-history
+    "\e[C": forward-char
+    "\e[D": backward-char
+    "\e[H": beginning-of-line
+    "\e[Y": end-of-line
+(Linus' sh has a Meta-[ handler compiled into its readline instead.)

@@ -1,0 +1,92 @@
+*** config.h	1990-02-25 23:19:30.000000000 +0900
+--- config.h	2026-11-18 20:50:36.446532271 +0900
+***************
+*** 53,59 ****
+  
+  /* The default value of the PATH variable. */
+  #define DEFAULT_PATH_VALUE \
+! 	":/usr/gnu/bin:/usr/local/bin:/usr/ucb:/bin:/etc:/usr/etc"
+  
+  /* Define V9_ECHO if you want to give the echo builtin backslash-escape
+     interpretation, in the style of the Bell Labs 9th Edition version of
+--- 53,59 ----
+  
+  /* The default value of the PATH variable. */
+  #define DEFAULT_PATH_VALUE \
+! 	":/usr/gnu/bin:/usr/local/bin:/usr/ucb:/bin:/usr/bin:/etc:/usr/etc"
+  
+  /* Define V9_ECHO if you want to give the echo builtin backslash-escape
+     interpretation, in the style of the Bell Labs 9th Edition version of
+*** general.c	1990-03-21 20:18:06.000000000 +0900
+--- general.c	2026-11-18 20:50:36.446532271 +0900
+***************
+*** 458,467 ****
+  
+  #ifdef SYSV
+  #include <sys/utsname.h>
+  bcopy(s,d,n) char *d,*s; { while(n--) *d++ = *s++; }
+- char *getwd(s) char *s; { getcwd(s,MAXPATHLEN); return s; }
+  char *index(s,c) char *s; { char *strchr(); return strchr(s,c); }
+  char *rindex(s,c) char *s; { char *strrchr(); return strrchr(s,c); }
+       
+  gethostname (name, namelen) 
+       char *name;
+--- 458,469 ----
+  
+  #ifdef SYSV
+  #include <sys/utsname.h>
++ #ifndef linux	/* the Linux libc has bcopy, index and rindex */
+  bcopy(s,d,n) char *d,*s; { while(n--) *d++ = *s++; }
+  char *index(s,c) char *s; { char *strchr(); return strchr(s,c); }
+  char *rindex(s,c) char *s; { char *strrchr(); return strrchr(s,c); }
++ #endif
++ char *getwd(s) char *s; { getcwd(s,MAXPATHLEN); return s; }
+       
+  gethostname (name, namelen) 
+       char *name;
+*** shell.c	1990-03-21 20:18:13.000000000 +0900
+--- shell.c	2026-11-18 20:50:21.430543110 +0900
+***************
+*** 803,809 ****
+  #ifdef SIGEMT
+    SIGEMT,
+  #endif
+!   SIGFPE, SIGKILL, SIGBUS, SIGSEGV, SIGSYS, SIGPIPE, SIGALRM, SIGTERM,
+  #ifdef SIGXCPU
+    SIGXCPU,
+  #endif
+--- 803,817 ----
+  #ifdef SIGEMT
+    SIGEMT,
+  #endif
+!   SIGFPE, SIGKILL,
+! #ifdef SIGBUS
+!   SIGBUS,
+! #endif
+!   SIGSEGV,
+! #ifdef SIGSYS
+!   SIGSYS,
+! #endif
+!   SIGPIPE, SIGALRM, SIGTERM,
+  #ifdef SIGXCPU
+    SIGXCPU,
+  #endif
+*** readline/readline.c	1990-02-26 01:33:07.000000000 +0900
+--- readline/readline.c	2026-11-18 20:48:37.926585336 +0900
+***************
+*** 1101,1107 ****
+    if (ioctl (tty, TCGETA, &ttybuff) != -1)
+      {
+        int erase = ttybuff.c_cc[VERASE];
+!       int kill = ttybuff.c_cc[VKILL]l
+  
+        if (erase != -1 && keymap[(unsigned char)erase].type == ISFUNC)
+  	keymap[(unsigned char)erase].function = rl_rubout;
+--- 1101,1107 ----
+    if (ioctl (tty, TCGETA, &ttybuff) != -1)
+      {
+        int erase = ttybuff.c_cc[VERASE];
+!       int kill = ttybuff.c_cc[VKILL];
+  
+        if (erase != -1 && keymap[(unsigned char)erase].type == ISFUNC)
+  	keymap[(unsigned char)erase].function = rl_rubout;
