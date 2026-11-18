@@ -6,3 +6,5 @@ workspace*/
 repo*/
 build*/
 origin/
+/repo-*.img
+/repo-*.flp

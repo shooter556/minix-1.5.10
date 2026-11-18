@@ -1,0 +1,82 @@
+*** config/tm-i386.h
+--- config/tm-i386.h
+***************
+*** 36,41 ****
+--- 36,43 ----
+  
+  /* Compile 80387 insns for floating point (not library calls).  */
+  #define TARGET_80387 (target_flags & 1)
++ /* Use rep movs for structure copies (Linus' -mstring-insns).  */
++ #define TARGET_STRING_INSNS (target_flags & 2)
+  /* Compile using ret insn that pops args.
+     This will not work unless you use prototypes at least
+     for all functions that can take varying numbers of args.  */  
+***************
+*** 55,60 ****
+--- 57,64 ----
+  #define TARGET_SWITCHES  \
+    { { "80387", 1},				\
+      { "soft-float", -1},			\
++     { "string-insns", 2},			\
++     { "nostring-insns", -2},			\
+      { "rtd", 8},				\
+      { "nortd", -8},				\
+      { "regparm", 020},				\
+*** config/i386.md
+--- config/i386.md
+***************
+*** 479,484 ****
+--- 479,531 ----
+     return output_move_double (operands);
+  }")
+  
++ ;; Block move with the 386 string insns (-mstring-insns).
++ (define_expand "movstrsi"
++   [(parallel [(set (mem:BLK (match_operand:BLK 0 "general_operand" ""))
++ 		   (mem:BLK (match_operand:BLK 1 "general_operand" "")))
++ 	      (use (match_operand:SI 2 "general_operand" ""))
++ 	      (use (match_operand:SI 3 "immediate_operand" ""))
++ 	      (clobber (match_dup 0))
++ 	      (clobber (match_dup 1))
++ 	      (clobber (match_dup 2))])]
++   "TARGET_STRING_INSNS"
++   "
++ {
++   operands[0] = copy_to_mode_reg (SImode, XEXP (operands[0], 0));
++   operands[1] = copy_to_mode_reg (SImode, XEXP (operands[1], 0));
++   if (GET_CODE (operands[2]) == CONST_INT && (INTVAL (operands[2]) & 3) == 0)
++     {
++       operands[2] = gen_rtx (CONST_INT, VOIDmode, INTVAL (operands[2]) >> 2);
++       operands[3] = gen_rtx (CONST_INT, VOIDmode, 4);
++     }
++   else if (GET_CODE (operands[2]) == CONST_INT && (INTVAL (operands[2]) & 1) == 0)
++     {
++       operands[2] = gen_rtx (CONST_INT, VOIDmode, INTVAL (operands[2]) >> 1);
++       operands[3] = gen_rtx (CONST_INT, VOIDmode, 2);
++     }
++   else
++     operands[3] = const1_rtx;
++   operands[2] = copy_to_mode_reg (SImode, operands[2]);
++ }")
++ 
++ (define_insn ""
++   [(set (mem:BLK (match_operand:SI 0 "register_operand" "D"))
++ 	(mem:BLK (match_operand:SI 1 "register_operand" "S")))
++    (use (match_operand:SI 2 "register_operand" "c"))
++    (use (match_operand:SI 3 "immediate_operand" ""))
++    (clobber (match_dup 0))
++    (clobber (match_dup 1))
++    (clobber (match_dup 2))]
++   ""
++   "*
++ {
++   if (INTVAL (operands[3]) == 4)
++     return \"cld\\n\\trep\\n\\tmovsl\";
++   if (INTVAL (operands[3]) == 2)
++     return \"cld\\n\\trep\\n\\tmovsw\";
++   return \"cld\\n\\trep\\n\\tmovsb\";
++ }")
++ 
+  ;; These go after the move instructions
+  ;; because the move instructions are better (require no spilling)
+  ;; when they can apply.  But these go before the add and subtract insns

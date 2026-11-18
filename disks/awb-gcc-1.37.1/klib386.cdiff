@@ -1,0 +1,13 @@
+*** klib386.x	Sun Sep 16 20:16:55 1990
+--- klib.x	Wed Sep 19 01:53:13 1990
+***************
+*** 417,422 ****
+--- 417,424 ----
+  
+  	mov	eax,cr0
+  	or	eax,#CR0_PG
++ #define CR0_EM 4
++ 	or	eax,#CR0_EM
+  	mov	cr0,eax
+  
+  	pop	edi
