@@ -1,0 +1,40 @@
+libc for Linux 0.01, built on Minix-386 with gcc-1.40 (-mstring-insns).
+
+Same recipe as the libc inside Linus' 0.01 /bin/sh: the Minix 1.5.10
+library (stdio, malloc, ctime, dirs, getopt, ...) on top of int $0x80
+system call stubs.  string.c, ctype.c and errno.c are Linus' lib/.
+
+include/   0.01 include/ plus Minix stdio.h, stdlib.h, limits.h, dirent.h,
+           pwd.h, grp.h, setjmp.h, ... and a stub lib.h
+src/       library sources, Makefile
+test/      hello.c: printf, malloc, readdir, fork/exec/wait, signal,
+           setjmp; run it under Linux 0.01
+
+Build, in Minix:
+    L=/usr/local/linux
+    mkdir $L $L/include $L/include/sys $L/include/asm $L/include/linux \
+          $L/src $L/test
+    cd /fd1                                   (your floppy mount point)
+    cp README $L; cp include/*.h $L/include; cp include/sys/*.h $L/include/sys
+    cp include/asm/*.h $L/include/asm; cp include/linux/*.h $L/include/linux
+    cp src/* $L/src; cp test/* $L/test
+    cd /usr/local/linux/src; make; make install
+    cd ../test; make
+Then copy test/hello to the Linux root fs and run it there.
+
+Compile and link your own programs:
+    gcc -O -mstring-insns -nostdinc -I/usr/local/linux/include -c prog.c
+    gld -s -o prog /usr/local/linux/lib/crt0.o prog.o \
+        /usr/local/linux/lib/libc.a /usr/local/lib/gcc/gnulib
+crt0.o must come first: ZMAGIC text starts at address 0.
+
+Differences from Minix:
+- signal() is in assembly (cc1 1.40 aborts on an inline-asm C version);
+  the kernel calls the handler with __sig_restore as return
+  address; the handler is reset to SIG_DFL on delivery.
+- 0.01 returns ENOSYS for mknod, mount, umount, rename, stty, gtty,
+  ptrace, ulimit, ...  (mkfifo, sgtty and regexp are not included).
+- termios: tcgetattr/tcsetattr etc. via ioctl TCGETS/TCSETS*.
+
+Minix tar does not recurse into directories here and /usr/bin0 holds
+16-bit binaries, hence the plain cp above.
