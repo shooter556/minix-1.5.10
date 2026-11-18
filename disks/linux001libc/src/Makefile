@@ -26,7 +26,7 @@ OBJS	=abort.o abs.o access.o alarm.o assert.o atoi.o atol.o bcmp.o \
 	sprintf.o stat.o stderr.o stime.o strcoll.o strerror.o string.o \
 	strtol.o strtoul.o strxfrm.o swab.o sync.o sysconf.o system.o \
 	telldir.o termcap.o termios.o time.o times.o tmpnam.o ttyname.o \
-	umask.o uname.o ungetc.o unlink.o utime.o wait.o waitpid.o \
+	ulimit.o umask.o uname.o ungetc.o unlink.o utime.o wait.o waitpid.o \
 	write.o
 
 all: libc.a crt0.o

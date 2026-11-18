@@ -3,6 +3,8 @@
 #ifndef _PWD_H
 #define _PWD_H
 
+#include <sys/types.h>
+
 struct passwd {
   char *pw_name;		/* login name */
   uid_t pw_uid;			/* uid corresponding to the name */

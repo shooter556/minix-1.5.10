@@ -1,7 +1,10 @@
 #ifndef _STDARG_H
 #define _STDARG_H
 
+#ifndef _VA_LIST
+#define _VA_LIST
 typedef char *va_list;
+#endif
 
 /* Amount of space required in an argument list for an arg of type TYPE.
    TYPE may alternatively be an expression whose type is used.  */

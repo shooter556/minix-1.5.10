@@ -1,6 +1,10 @@
 #ifndef _STRING_H_
 #define _STRING_H_
 
+/* All asm here is volatile: gcc 1.40 CSEs two identical non-volatile asms
+ * (e.g. strlen(p) twice in glob.c) into an unrecognizable insn.
+ */
+
 #ifndef NULL
 #define NULL ((void *) 0)
 #endif
@@ -26,7 +30,7 @@ extern char * strerror(int errno);
  
 extern inline char * strcpy(char * dest,const char *src)
 {
-__asm__("cld\n"
+__asm__ volatile ("cld\n"
 	"1:\tlodsb\n\t"
 	"stosb\n\t"
 	"testb %%al,%%al\n\t"
@@ -37,7 +41,7 @@ return dest;
 
 extern inline char * strncpy(char * dest,const char *src,int count)
 {
-__asm__("cld\n"
+__asm__ volatile ("cld\n"
 	"1:\tdecl %2\n\t"
 	"js 2f\n\t"
 	"lodsb\n\t"
@@ -53,7 +57,7 @@ return dest;
 
 extern inline char * strcat(char * dest,const char * src)
 {
-__asm__("cld\n\t"
+__asm__ volatile ("cld\n\t"
 	"repne\n\t"
 	"scasb\n\t"
 	"decl %1\n"
@@ -67,7 +71,7 @@ return dest;
 
 extern inline char * strncat(char * dest,const char * src,int count)
 {
-__asm__("cld\n\t"
+__asm__ volatile ("cld\n\t"
 	"repne\n\t"
 	"scasb\n\t"
 	"decl %1\n\t"
@@ -88,7 +92,7 @@ return dest;
 extern inline int strcmp(const char * cs,const char * ct)
 {
 register int __res __asm__("ax");
-__asm__("cld\n"
+__asm__ volatile ("cld\n"
 	"1:\tlodsb\n\t"
 	"scasb\n\t"
 	"jne 2f\n\t"
@@ -107,7 +111,7 @@ return __res;
 extern inline int strncmp(const char * cs,const char * ct,int count)
 {
 register int __res __asm__("ax");
-__asm__("cld\n"
+__asm__ volatile ("cld\n"
 	"1:\tdecl %3\n\t"
 	"js 2f\n\t"
 	"lodsb\n\t"
@@ -128,7 +132,7 @@ return __res;
 extern inline char * strchr(const char * s,char c)
 {
 register char * __res __asm__("ax");
-__asm__("cld\n\t"
+__asm__ volatile ("cld\n\t"
 	"movb %%al,%%ah\n"
 	"1:\tlodsb\n\t"
 	"cmpb %%ah,%%al\n\t"
@@ -145,7 +149,7 @@ return __res;
 extern inline char * strrchr(const char * s,char c)
 {
 register char * __res __asm__("dx");
-__asm__("cld\n\t"
+__asm__ volatile ("cld\n\t"
 	"movb %%al,%%ah\n"
 	"1:\tlodsb\n\t"
 	"cmpb %%ah,%%al\n\t"
@@ -161,7 +165,7 @@ return __res;
 extern inline int strspn(const char * cs, const char * ct)
 {
 register char * __res __asm__("si");
-__asm__("cld\n\t"
+__asm__ volatile ("cld\n\t"
 	"movl %4,%%edi\n\t"
 	"repne\n\t"
 	"scasb\n\t"
@@ -185,7 +189,7 @@ return __res-cs;
 extern inline int strcspn(const char * cs, const char * ct)
 {
 register char * __res __asm__("si");
-__asm__("cld\n\t"
+__asm__ volatile ("cld\n\t"
 	"movl %4,%%edi\n\t"
 	"repne\n\t"
 	"scasb\n\t"
@@ -209,7 +213,7 @@ return __res-cs;
 extern inline char * strpbrk(const char * cs,const char * ct)
 {
 register char * __res __asm__("si");
-__asm__("cld\n\t"
+__asm__ volatile ("cld\n\t"
 	"movl %4,%%edi\n\t"
 	"repne\n\t"
 	"scasb\n\t"
@@ -236,7 +240,7 @@ return __res;
 extern inline char * strstr(const char * cs,const char * ct)
 {
 register char * __res __asm__("ax");
-__asm__("cld\n\t" \
+__asm__ volatile ("cld\n\t" \
 	"movl %4,%%edi\n\t"
 	"repne\n\t"
 	"scasb\n\t"
@@ -263,7 +267,7 @@ return __res;
 extern inline int strlen(const char * s)
 {
 register int __res __asm__("cx");
-__asm__("cld\n\t"
+__asm__ volatile ("cld\n\t"
 	"repne\n\t"
 	"scasb\n\t"
 	"notl %0\n\t"
@@ -277,7 +281,7 @@ extern char * ___strtok;
 extern inline char * strtok(char * s,const char * ct)
 {
 register char * __res __asm__("si");
-__asm__("testl %1,%1\n\t"
+__asm__ volatile ("testl %1,%1\n\t"
 	"jne 1f\n\t"
 	"testl %0,%0\n\t"
 	"je 8f\n\t"
@@ -335,7 +339,7 @@ return __res;
 
 extern inline void * memcpy(void * dest,const void * src, int n)
 {
-__asm__("cld\n\t"
+__asm__ volatile ("cld\n\t"
 	"rep\n\t"
 	"movsb"
 	::"c" (n),"S" (src),"D" (dest)
@@ -346,13 +350,13 @@ return dest;
 extern inline void * memmove(void * dest,const void * src, int n)
 {
 if (dest<src)
-__asm__("cld\n\t"
+__asm__ volatile ("cld\n\t"
 	"rep\n\t"
 	"movsb"
 	::"c" (n),"S" (src),"D" (dest)
 	:"cx","si","di");
 else
-__asm__("std\n\t"
+__asm__ volatile ("std\n\t"
 	"rep\n\t"
 	"movsb"
 	::"c" (n),"S" (src+n-1),"D" (dest+n-1)
@@ -363,7 +367,7 @@ return dest;
 extern inline int memcmp(const void * cs,const void * ct,int count)
 {
 register int __res __asm__("ax");
-__asm__("cld\n\t"
+__asm__ volatile ("cld\n\t"
 	"repe\n\t"
 	"cmpsb\n\t"
 	"je 1f\n\t"
@@ -381,7 +385,7 @@ extern inline void * memchr(const void * cs,char c,int count)
 register void * __res __asm__("di");
 if (!count)
 	return NULL;
-__asm__("cld\n\t"
+__asm__ volatile ("cld\n\t"
 	"repne\n\t"
 	"scasb\n\t"
 	"je 1f\n\t"
@@ -394,7 +398,7 @@ return __res;
 
 extern inline void * memset(void * s,char c,int count)
 {
-__asm__("cld\n\t"
+__asm__ volatile ("cld\n\t"
 	"rep\n\t"
 	"stosb"
 	::"a" (c),"D" (s),"c" (count)

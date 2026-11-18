@@ -38,9 +38,13 @@ extern struct _io_buf {
 #define FILE struct _io_buf
 
 
-#define stdin  (_io_table[0])	
-#define stdout 	(_io_table[1])
-#define stderr 	(_io_table[2])
+/* Constant addresses, so "FILE *f = stdin;" works at file scope.
+ * fopen/freopen reuse these three structures for slots 0..2.
+ */
+extern struct _io_buf _stdin, _stdout, _stderr;
+#define stdin	(&_stdin)
+#define stdout	(&_stdout)
+#define stderr	(&_stderr)
 
 /* -------------- Prototypes copied from Earl Chew's stdio -----------------*/
 

@@ -3,6 +3,8 @@
 #ifndef _GRP_H
 #define _GRP_H
 
+#include <sys/types.h>
+
 struct	group { 
   char *gr_name;		/* the name of the group */
   char *gr_passwd;		/* the group passwd */
