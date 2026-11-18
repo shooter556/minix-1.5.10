@@ -21,21 +21,3 @@
   
   /* Specify predefined symbols in preprocessor.  */
   
-***************
-*** 95,101 ****
-     otherwise, FUNC is 0.  */
-  
-  #define VALUE_REGNO(MODE) \
-!   (((MODE)==SFmode || (MODE)==DFmode) ? FIRST_FLOAT_REG : 0)
-  
-  /* 1 if N is a possible register number for a function value. */
-  
---- 95,102 ----
-     otherwise, FUNC is 0.  */
-  
-  #define VALUE_REGNO(MODE) \
-!   ((TARGET_80387 && ((MODE)==SFmode || (MODE)==DFmode)) \
-!    ? FIRST_FLOAT_REG : 0)
-  
-  /* 1 if N is a possible register number for a function value. */
-  
