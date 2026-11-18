@@ -55,7 +55,7 @@ cd /usr/tmp
 rm -rf bash*
 
 echo "==== Initial setting."
-mkdir /root
+test -d /root || mkdir /root
 sed '/^root.*/s/\/\:$/\/root\:\/usr\/local\/bin\/bash/g' /etc/passwd > /usr/tmp/passwd.new
 mv /usr/tmp/passwd.new /etc/passwd
 cat > /root/.inputrc << 'EOF'
