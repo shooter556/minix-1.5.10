@@ -1,16 +1,15 @@
-Reconstructed patches for gcc-1.40 (Linus-style build). UNTESTED.
+Reconstructed patches for gcc-1.40 (Linus-style build).
 
 mstring.cdif  -mstring-insns: config/tm-i386.h, config/i386.md
               (movstrsi via cld/rep/movs; rebuilt from Linus' 0.12 cc1)
-softfp.cdif   soft-float default + return float/double in eax:edx
-              when !TARGET_80387: config/tm-i386gas.h
-              (Bruce Evans' fp patch is lost; this is the reconstruction)
+softfp.cdif   soft-float by default (TARGET_DEFAULT 0): config/tm-i386gas.h
+              float/double are still returned in st(0), the same as
+              awb's gcc-1.37.1 libc.a and gnulib on Minix.
 
 Apply, from the top of the gcc-1.40 source tree:
     patch -p0 < /fd0/patches/mstring.cdif
     patch -p0 < /fd0/patches/softfp.cdif
 (use your mount point instead of /fd0)
 
-Not a patch: compile with -DUSG (add to CFLAGS in Makefile).
-softfp.cdif only matters if tm.h -> config/tm-i386gas.h.
-After patching, rebuild everything (insn-*.c are generated from i386.md).
+../gcc140.sh does all of this for you: ../minix/ holds the already
+patched files and the Minix Makefile.
