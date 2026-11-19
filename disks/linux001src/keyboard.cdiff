@@ -14,7 +14,7 @@
 > 	.ascii "1234567890-="
 > 	.byte 127,9
 > 	.ascii "qwertyuiop[]"
-> 	.byte 13,0
+> 	.byte 10,0
 > 	.ascii "asdfghjkl;'"
 > 	.byte '`,0
 > 	.ascii "\\zxcvbnm,./"
@@ -38,7 +38,7 @@
 > 	.ascii "!@#$%^&*()_+"
 > 	.byte 127,9
 > 	.ascii "QWERTYUIOP{}"
-> 	.byte 13,0
+> 	.byte 10,0
 > 	.ascii "ASDFGHJKL:\""
 > 	.byte '~,0
 > 	.ascii "|ZXCVBNM<>?"
