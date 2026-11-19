@@ -1,0 +1,87 @@
+*** curses.c
+--- curses.c
+***************
+*** 135,143 ****
+--- 135,149 ----
+  	newtermio = oldtermio;
+  	newtermio.c_iflag &= (IXON|IXOFF|IXANY|ISTRIP|IGNBRK);
+  	newtermio.c_oflag &= ~OPOST;
++ #ifdef linux
++ 	newtermio.c_lflag &= ~(ICANON|ECHO|ISIG);
++ 	newtermio.c_cc[VMIN] = 1; /* minimum # characters to read */
++ 	newtermio.c_cc[VTIME] = 2; /* timeout after 0.2 seconds */
++ #else
+  	newtermio.c_lflag &= XCLUDE;
+  	newtermio.c_cc[VEOF] = 1; /* minimum # characters to read */
+  	newtermio.c_cc[VEOL] = 2; /* timeout after 0.2 seconds */
++ #endif
+  	ioctl(2, TCSETAF, &newtermio);
+  
+  	ospeed = (oldtermio.c_cflag & CBAUD);
+*** curses.h
+--- curses.h
+***************
+*** 18,24 ****
+--- 18,28 ----
+  extern int	faddch();
+  
+  /* data types */
++ #ifdef linux
++ # include <sys/types.h>	/* has the ushort typedef */
++ #else
+  #define ushort	unsigned short
++ #endif
+  #define WINDOW	char
+  
+  /* CONSTANTS & SYMBOLS */
+*** cut.c
+--- cut.c
+***************
+*** 15,20 ****
+--- 15,22 ----
+  
+  # define NANNONS	9	/* number of annonymous buffers */
+  
++ static cutfree();
++ 
+  static struct cutbuf
+  {
+  	short	*phys;	/* pointer to an array of #s of BLKs containing text */
+*** regexp.c
+--- regexp.c
+***************
+*** 788,794 ****
+--- 788,796 ----
+  int bolflag;
+  {
+    register char *s;
++ #ifndef linux
+    extern char *strchr();
++ #endif
+  
+    /* Be paranoid... */
+    if (!prog || !string) {
+***************
+*** 890,896 ****
+--- 892,900 ----
+  {
+    register char *scan;	/* Current node. */
+    char *next;		/* Next node. */
++ #ifndef linux
+    extern char *strchr();
++ #endif
+  
+    scan = prog;
+  #ifdef DEBUG
+***************
+*** 1165,1171 ****
+--- 1169,1177 ----
+    register char *s;
+    register char op = EXACTLY;	/* Arbitrary non-END op. */
+    register char *next;
++ #ifndef linux
+    extern char *strchr();
++ #endif
+  
+  
+    s = r->program + 1;

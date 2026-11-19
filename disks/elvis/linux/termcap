@@ -1,0 +1,5 @@
+console|con|Linux 0.01 console:\
+	:co#80:li#25:bs:cl=\E[H\E[J:cm=\E[%i%d;%dH:ce=\E[K:cd=\E[J:\
+	:ho=\E[H:up=\E[A:do=^J:nd=\E[C:le=^H:al=\E[L:dl=\E[M:\
+	:ic=\E[@:dc=\E[P:sr=\EM:so=\E[7m:se=\E[m:md=\E[1m:me=\E[m:\
+	:ku=\E[A:kd=\E[B:kr=\E[C:kl=\E[D:kh=\E[H:

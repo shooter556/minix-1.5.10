@@ -1,0 +1,38 @@
+Elvis 1.2 (vi clone by Steve Kirkendall) for Linux 0.01, cross-built
+on Minix-386.
+
+../src is elvis as shipped with Minix 1.5 (commands/elvis/elvis1.a.Z and
+elvis2.a.Z on the original disk 16), unmodified.
+
+Needs: gcc-1.40, gld and the libc from disk linux001libc installed in
+/usr/local/linux.  Builds elvis (also linked as vi, ex and view), ctags
+and ref; virecover is left out.
+
+linux.cdif - curses.h: ushort is a typedef in <sys/types.h>
+           - curses.c: no XCLUDE; 0.01 has VMIN/VTIME at their own
+             c_cc slots, not at VEOF/VEOL as on System V
+           - cut.c:    declare the static cutfree() before its use
+           - regexp.c: no local strchr() declarations, they clash with
+             the inline strchr() in 0.01's <string.h>
+Makefile   - from Makefile.s5 (termio); termcap comes from the libc,
+             which has the same termcap.c as elvis.
+termcap    - entry "console" for the 0.01 console (80x25, ANSI-like
+             escapes in kernel/console.c).  No "am": 0.01 wraps only
+             when the next character arrives.
+
+Build, in Minix (this floppy on /fd1, Linux root fs on /linux):
+    mkdir /linux/usr/src/elvis
+    cd /fd1/src
+    for f in *; do cp $f /linux/usr/src/elvis/$f; done
+    cd /linux/usr/src/elvis
+    patch -p0 < /fd1/linux/linux.cdif
+    cp /fd1/linux/Makefile Makefile
+    make
+    make install
+    cp /fd1/linux/termcap /linux/etc/termcap
+    mkdir /linux/usr/tmp            (elvis keeps its temp files there)
+and add to /linux/usr/root/.profile (0.01 starts /bin/sh as a login
+shell):
+    TERM=console; export TERM
+With TERM set and /etc/termcap present, bash's readline also uses the
+entry instead of its dumb-terminal mode.
