@@ -1,247 +1,131 @@
-/* grep.c - plain string grep for Linux 0.01
- *
- * grep [-n] [-v] [-i] pattern [file...]
- *
- * Searches for lines containing pattern (plain string, no regex).
- *
- * -n : prefix each matching line with its line number
- * -v : invert match - print lines that do NOT contain pattern
- * -i : case-insensitive matching
- *
- * With no files, reads from stdin (useful in pipelines).
- * With multiple files, each matching line is prefixed with filename.
- *
- * Exit status: 0 if any line matched, 1 if no match, 2 on error.
+/* grep - search for a fixed string (no regular expressions).
+ * grep [-cilnsv] string [file...]
+ * Exit status: 0 a line was selected, 1 none, 2 error.
  */
-#define __LIBRARY__
-#include <unistd.h>
-#include <fcntl.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#include <ctype.h>
+#include <errno.h>
 
-#define BUFSIZE  1024
-#define MAX_LINE 1024
+extern int optind;
 
-static int my_strlen(const char *s)
+static int cflag, iflag, lflag, nflag, sflag, vflag, prefix;
+static char *pat;
+static int patlen;
+static char *line;
+static int linecap;
+
+static int getline1(FILE *f)
 {
-    int n = 0;
-    while (*s++) n++;
-    return n;
+	int c, n = 0;
+
+	while ((c = getc(f)) != EOF && c != '\n') {
+		if (n + 1 >= linecap) {
+			char *p = malloc(linecap = linecap ? linecap * 2 : 256);
+
+			if (p == NULL) {
+				fprintf(stderr, "grep: out of memory\n");
+				exit(2);
+			}
+			if (line) {
+				memcpy(p, line, n);
+				free(line);
+			}
+			line = p;
+		}
+		line[n++] = c;
+	}
+	if (c == EOF && n == 0)
+		return -1;
+	if (n > 0)
+		line[n] = '\0';
+	return n;
 }
 
-static void put_str(int fd, const char *s)
+static int match(char *s, int len)
 {
-    write(fd, s, my_strlen(s));
+	int i, j;
+
+	for (i = 0; i + patlen <= len; i++) {
+		for (j = 0; j < patlen; j++)
+			if (iflag ? tolower((unsigned char)s[i + j]) != pat[j]
+				  : s[i + j] != pat[j])
+				break;
+		if (j == patlen)
+			return 1;
+	}
+	return 0;
 }
 
-static void put_uint(int fd, unsigned long v)
+static int grep(FILE *f, char *name)
 {
-    char buf[12];
-    int i = 0;
+	long lineno = 0, hits = 0;
+	int len;
+	static char empty[1];
 
-    if (v == 0) {
-        write(fd, "0", 1);
-        return;
-    }
-    while (v > 0) {
-        buf[i++] = '0' + (v % 10);
-        v /= 10;
-    }
-    while (i > 0)
-        write(fd, &buf[--i], 1);
-}
-
-static int to_lower(int c)
-{
-    if (c >= 'A' && c <= 'Z')
-        return c + 32;
-    return c;
-}
-
-/* Plain substring search. If case_fold is set, both the line and
-   the pattern are compared case-insensitively without modifying either.
-   Returns 1 if pattern is found anywhere in line, 0 otherwise. */
-static int str_contains(const char *line, const char *pat, int case_fold)
-{
-    int plen = my_strlen(pat);
-    int i, j;
-
-    if (plen == 0)
-        return 1;   /* empty pattern matches everything */
-
-    for (i = 0; line[i]; i++) {
-        for (j = 0; j < plen; j++) {
-            int lc = (unsigned char)line[i + j];
-            int pc = (unsigned char)pat[j];
-            if (case_fold) {
-                lc = to_lower(lc);
-                pc = to_lower(pc);
-            }
-            if (lc != pc)
-                break;
-        }
-        if (j == plen)
-            return 1;
-    }
-    return 0;
-}
-
-/* Reads file fd line by line, printing lines that match (or don't
-   match, if invert is set). Returns 1 if any line was printed. */
-static int grep_fd(int fd, const char *fname, const char *pat,
-                   int show_num, int invert, int case_fold,
-                   int show_fname)
-{
-    char buf[BUFSIZE];
-    char line[MAX_LINE];
-    int  line_pos = 0;
-    unsigned long line_num = 0;
-    int  matched = 0;
-    int  n, i;
-
-    while ((n = read(fd, buf, BUFSIZE)) > 0) {
-        for (i = 0; i < n; i++) {
-            char c = buf[i];
-
-            if (c == '\n') {
-                int hit;
-                line[line_pos] = '\0';
-                line_num++;
-
-                hit = str_contains(line, pat, case_fold);
-                if (invert) hit = !hit;
-
-                if (hit) {
-                    matched = 1;
-                    if (show_fname) {
-                        put_str(STDOUT_FILENO, fname);
-                        put_str(STDOUT_FILENO, ":");
-                    }
-                    if (show_num) {
-                        put_uint(STDOUT_FILENO, line_num);
-                        put_str(STDOUT_FILENO, ":");
-                    }
-                    put_str(STDOUT_FILENO, line);
-                    put_str(STDOUT_FILENO, "\n");
-                }
-                line_pos = 0;
-            } else if (line_pos < MAX_LINE - 1) {
-                line[line_pos++] = c;
-            }
-        }
-    }
-
-    /* Handle file not ending with a newline. */
-    if (line_pos > 0) {
-        int hit;
-        line[line_pos] = '\0';
-        line_num++;
-
-        hit = str_contains(line, pat, case_fold);
-        if (invert) hit = !hit;
-
-        if (hit) {
-            matched = 1;
-            if (show_fname) {
-                put_str(STDOUT_FILENO, fname);
-                put_str(STDOUT_FILENO, ":");
-            }
-            if (show_num) {
-                put_uint(STDOUT_FILENO, line_num);
-                put_str(STDOUT_FILENO, ":");
-            }
-            put_str(STDOUT_FILENO, line);
-            put_str(STDOUT_FILENO, "\n");
-        }
-    }
-
-    return matched;
+	while ((len = getline1(f)) >= 0) {
+		lineno++;
+		if (match(len ? line : empty, len) == vflag)
+			continue;
+		hits++;
+		if (lflag) {
+			printf("%s\n", name);
+			return 1;
+		}
+		if (cflag)
+			continue;
+		if (prefix)
+			printf("%s:", name);
+		if (nflag)
+			printf("%ld:", lineno);
+		printf("%s\n", len ? line : "");
+	}
+	if (cflag) {
+		if (prefix)
+			printf("%s:", name);
+		printf("%ld\n", hits);
+	}
+	return hits > 0;
 }
 
 int main(int argc, char **argv)
 {
-    int i, j;
-    int show_num  = 0;
-    int invert    = 0;
-    int case_fold = 0;
-    const char *pat = NULL;
-    int file_count = 0;
-    int any_match = 0;
-    int status = 1;   /* 1 = no match, 0 = matched, 2 = error */
+	int c, i, found = 0, error = 0;
+	FILE *f;
 
-    /* Parse flags, then take first non-flag arg as pattern. */
-    for (i = 1; i < argc; i++) {
-        if (argv[i][0] == '-' && argv[i][1]) {
-            for (j = 1; argv[i][j]; j++) {
-                if      (argv[i][j] == 'n') show_num  = 1;
-                else if (argv[i][j] == 'v') invert    = 1;
-                else if (argv[i][j] == 'i') case_fold = 1;
-                else {
-                    put_str(STDERR_FILENO, "grep: unknown flag -");
-                    write(STDERR_FILENO, &argv[i][j], 1);
-                    put_str(STDERR_FILENO, "\n");
-                    return 2;
-                }
-            }
-        } else if (!pat) {
-            pat = argv[i];
-        } else {
-            file_count++;
-        }
-    }
-
-    if (!pat) {
-        put_str(STDERR_FILENO, "usage: grep [-n] [-v] [-i] pattern [file...]\n");
-        return 2;
-    }
-
-    /* Count actual file arguments (after the pattern). */
-    file_count = 0;
-    for (i = 1; i < argc; i++) {
-        if (argv[i][0] == '-' && argv[i][1])
-            continue;
-        if (argv[i] == pat)
-            continue;
-        file_count++;
-    }
-
-    if (file_count == 0) {
-        /* No files given - read from stdin. */
-        any_match = grep_fd(STDIN_FILENO, "(stdin)", pat,
-                            show_num, invert, case_fold, 0);
-    } else {
-        /* Process each file. Show filename prefix when >1 file. */
-        int show_fname = (file_count > 1);
-        int past_pat = 0;
-
-        for (i = 1; i < argc; i++) {
-            int fd;
-
-            if (argv[i][0] == '-' && argv[i][1])
-                continue;
-            if (!past_pat && argv[i] == pat) {
-                past_pat = 1;
-                continue;
-            }
-
-            fd = open(argv[i], O_RDONLY);
-            if (fd < 0) {
-                put_str(STDERR_FILENO, "grep: cannot open ");
-                put_str(STDERR_FILENO, argv[i]);
-                put_str(STDERR_FILENO, "\n");
-                status = 2;
-                continue;
-            }
-
-            if (grep_fd(fd, argv[i], pat,
-                        show_num, invert, case_fold, show_fname))
-                any_match = 1;
-
-            close(fd);
-        }
-    }
-
-    if (status != 2)
-        status = any_match ? 0 : 1;
-
-    return status;
+	while ((c = getopt(argc, argv, "cilnsv")) != EOF)
+		switch (c) {
+		case 'c': cflag = 1; break;
+		case 'i': iflag = 1; break;
+		case 'l': lflag = 1; break;
+		case 'n': nflag = 1; break;
+		case 's': sflag = 1; break;
+		case 'v': vflag = 1; break;
+		default: goto usage;
+		}
+	if (optind == argc)
+		goto usage;
+	pat = argv[optind++];
+	patlen = strlen(pat);
+	if (iflag)
+		for (i = 0; i < patlen; i++)
+			pat[i] = tolower((unsigned char)pat[i]);
+	if (optind == argc)
+		return grep(stdin, "stdin") ? 0 : 1;
+	prefix = argc - optind > 1;
+	for (; optind < argc; optind++) {
+		if ((f = fopen(argv[optind], "r")) == NULL) {
+			if (!sflag)
+				fprintf(stderr, "grep: %s: %s\n", argv[optind], strerror(errno));
+			error = 1;
+			continue;
+		}
+		found |= grep(f, argv[optind]);
+		fclose(f);
+	}
+	return error ? 2 : found ? 0 : 1;
+usage:
+	fprintf(stderr, "usage: grep [-cilnsv] string [file...]\n");
+	return 2;
 }

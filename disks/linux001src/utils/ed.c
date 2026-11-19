@@ -1,484 +1,327 @@
-/* ed.c - minimal line editor for Linux 0.01
+/* ed - small line editor.  ed [file]
  *
- * Usage: ed [file]
- *
- * Commands (address is optional unless noted - see 'h' for full list):
- *   a        append text after addressed line
- *   i        insert text before addressed line
- *   c        change (replace) addressed line(s)
- *   d        delete addressed line(s)
- *   p        print addressed line(s)
- *   n        print addressed line(s) WITH line numbers
- *   =        print addressed line number
- *   w [file] write buffer to file
- *   q / Q    quit (q warns once if unsaved; Q never warns)
- *   h / help show command summary
- *
- * Addresses: a plain number, '.' (current line), '$' (last line),
- * or "addr1,addr2" for a range. An address alone means "p" on that
- * address. A blank line advances to and prints the next line.
- *
- * DEVIATIONS FROM AUTHENTIC 1991 ed, done deliberately for usability:
- *   - prints a "*" prompt (real ed is silent by default)
- *   - error messages are slightly descriptive (real ed just prints "?")
- * Both are easy to strip back out if strict authenticity is wanted.
- *
- * Entire buffer is held in a fixed-size static array - no malloc/brk
- * usage. MAX_LINES/MAX_LINE_LEN cap what can be edited; going over
- * silently truncates rather than crashing.
+ *   a i c    append after / insert before / change lines (end with ".")
+ *   d p n =  delete / print / print numbered / print line number
+ *   w [file] write;  q quit (warns once if modified);  Q quit;  h help
+ * Addresses: n  .  $  a,b  ,  - an address alone prints that line, an
+ * empty line prints the next one.
+ * Unlike the real ed it prompts with "*" and explains its errors.
  */
-#define __LIBRARY__
-#include <unistd.h>
-#include <fcntl.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#include <ctype.h>
+#include <errno.h>
 
-#define MAX_LINES 1000
-#define MAX_LINE_LEN 256
-#define BUFSIZE 1024
+static char **lines;
+static int nlines, maxlines, cur, modified, warned;
+static char *filename;
+static int a1, a2;
+static char cmd, *rest;
 
-static char lines[MAX_LINES][MAX_LINE_LEN];
-static int num_lines = 0;
-static int current_line = 0;
-static int modified = 0;
-static int quit_warned = 0;
-static char filename[128];
-
-static int addr1, addr2;
-static int have_addr1, have_addr2;
-static char cmd;
-static char *rest;
-
-static void put_str(int fd, const char *s)
+static void *xmalloc(int n)
 {
-    write(fd, s, strlen(s));
+	void *p = malloc(n);
+
+	if (p == NULL) {
+		fprintf(stderr, "ed: out of memory\n");
+		exit(1);
+	}
+	return p;
 }
 
-static void put_uint(int fd, unsigned long v)
+static char *xstrdup(char *s)
 {
-    char buf[12];
-    int i = 0;
-
-    if (v == 0) {
-        write(fd, "0", 1);
-        return;
-    }
-    while (v > 0) {
-        buf[i++] = '0' + (v % 10);
-        v /= 10;
-    }
-    while (i > 0)
-        write(fd, &buf[--i], 1);
+	return strcpy(xmalloc(strlen(s) + 1), s);
 }
 
-static int read_line(char *buf, int maxlen)
+/* Read a line without its newline; NULL at EOF. */
+static char *getline1(FILE *f)
 {
-    int pos = 0;
-    int n;
-    char c;
+	static char *buf;
+	static int cap;
+	int c, n = 0;
 
-    for (;;) {
-        n = read(STDIN_FILENO, &c, 1);
-        if (n <= 0) {
-            if (pos == 0)
-                return -1;
-            break;
-        }
-        if (c == '\n' || c == '\r')
-            break;
-        if (pos < maxlen - 1)
-            buf[pos++] = c;
-    }
-    buf[pos] = '\0';
-    return pos;
+	while ((c = getc(f)) != EOF && c != '\n') {
+		if (n + 1 >= cap) {
+			char *p = xmalloc(cap = cap ? cap * 2 : 256);
+
+			if (buf) {
+				memcpy(p, buf, n);
+				free(buf);
+			}
+			buf = p;
+		}
+		buf[n++] = c;
+	}
+	if (c == EOF && n == 0)
+		return NULL;
+	if (buf == NULL)
+		buf = xmalloc(cap = 256);
+	buf[n] = '\0';
+	return buf;
 }
 
-static void rstrip(char *s)
+static void insert(int pos, char *s)
 {
-    int len = strlen(s);
-    while (len > 0 && (s[len - 1] == ' ' || s[len - 1] == '\t'))
-        len--;
-    s[len] = '\0';
+	int i;
+
+	if (nlines == maxlines) {
+		char **p = xmalloc((maxlines = maxlines ? maxlines * 2 : 256) * sizeof(char *));
+
+		if (lines) {
+			memcpy(p, lines, nlines * sizeof(char *));
+			free(lines);
+		}
+		lines = p;
+	}
+	for (i = nlines; i > pos; i--)
+		lines[i] = lines[i - 1];
+	lines[pos] = xstrdup(s);
+	nlines++;
 }
 
-static void skip_spaces(const char **p)
+static void delete(int from, int to)
 {
-    while (**p == ' ' || **p == '\t')
-        (*p)++;
+	int i;
+
+	for (i = from - 1; i < to; i++)
+		free(lines[i]);
+	for (i = to; i < nlines; i++)
+		lines[i - (to - from + 1)] = lines[i];
+	nlines -= to - from + 1;
 }
 
-static int parse_one_addr(const char **p)
+static void append(int pos)
 {
-    const char *s = *p;
-    int val;
+	char *s;
 
-    if (*s == '.') {
-        *p = s + 1;
-        return current_line;
-    }
-    if (*s == '$') {
-        *p = s + 1;
-        return num_lines;
-    }
-    if (*s >= '0' && *s <= '9') {
-        val = 0;
-        while (*s >= '0' && *s <= '9') {
-            val = val * 10 + (*s - '0');
-            s++;
-        }
-        *p = s;
-        return val;
-    }
-    return -1;
+	while ((s = getline1(stdin)) != NULL && strcmp(s, ".") != 0) {
+		insert(pos++, s);
+		modified = 1;
+	}
+	cur = pos;
 }
 
-static void parse_command(char *line)
+static int addr(char **pp)
 {
-    char *p = line;
-    int a;
-    int line_was_empty = (line[0] == '\0');
+	char *p = *pp;
+	int v;
 
-    have_addr1 = have_addr2 = 0;
-    addr1 = addr2 = current_line;
-
-    skip_spaces((const char **)&p);
-    a = parse_one_addr((const char **)&p);
-    if (a >= 0) {
-        addr1 = a;
-        have_addr1 = 1;
-        skip_spaces((const char **)&p);
-        if (*p == ',') {
-            p++;
-            skip_spaces((const char **)&p);
-            a = parse_one_addr((const char **)&p);
-            addr2 = (a >= 0) ? a : addr1;
-            have_addr2 = 1;
-        } else {
-            addr2 = addr1;
-        }
-    } else if (*p == ',') {
-        p++;
-        skip_spaces((const char **)&p);
-        addr1 = 1;
-        a = parse_one_addr((const char **)&p);
-        addr2 = (a >= 0) ? a : num_lines;
-        have_addr1 = have_addr2 = 1;
-    }
-
-    skip_spaces((const char **)&p);
-    cmd = *p;
-    if (cmd)
-        p++;
-    skip_spaces((const char **)&p);
-    rest = p;
-
-    if (cmd == '\0') {
-        cmd = 'p';
-        if (!have_addr1 && line_was_empty) {
-            addr1 = addr2 = current_line + 1;
-        }
-    }
+	if (*p == '.') {
+		*pp = p + 1;
+		return cur;
+	}
+	if (*p == '$') {
+		*pp = p + 1;
+		return nlines;
+	}
+	if (!isdigit(*p))
+		return -1;
+	for (v = 0; isdigit(*p); p++)
+		v = v * 10 + *p - '0';
+	*pp = p;
+	return v;
 }
 
-static void read_text_until_dot(int insert_pos)
+static void parse(char *p)
 {
-    char linebuf[MAX_LINE_LEN];
-    int len, i;
+	int a, empty = *p == '\0';
 
-    for (;;) {
-        len = read_line(linebuf, MAX_LINE_LEN);
-        if (len < 0)
-            break;
-        if (linebuf[0] == '.' && linebuf[1] == '\0')
-            break;
-
-        if (num_lines >= MAX_LINES) {
-            put_str(STDOUT_FILENO, "?  buffer full, line discarded\n");
-            continue;
-        }
-
-        for (i = num_lines; i > insert_pos; i--)
-            strcpy(lines[i], lines[i - 1]);
-        strcpy(lines[insert_pos], linebuf);
-        num_lines++;
-        insert_pos++;
-        modified = 1;
-    }
-    current_line = insert_pos;
+	a1 = a2 = cur;
+	while (*p == ' ' || *p == '\t')
+		p++;
+	if ((a = addr(&p)) >= 0) {
+		a1 = a2 = a;
+		if (*p == ',') {
+			p++;
+			if ((a = addr(&p)) >= 0)
+				a2 = a;
+		}
+	} else if (*p == ',') {
+		p++;
+		a1 = 1;
+		a2 = (a = addr(&p)) >= 0 ? a : nlines;
+	} else if (empty)
+		a1 = a2 = cur + 1;
+	while (*p == ' ' || *p == '\t')
+		p++;
+	cmd = *p ? *p++ : 'p';
+	while (*p == ' ' || *p == '\t')
+		p++;
+	rest = p;
+	for (p += strlen(p); p > rest && (p[-1] == ' ' || p[-1] == '\t'); )
+		*--p = '\0';
 }
 
-static long load_file(const char *path)
+static int badrange(void)
 {
-    int fd, n, i, pos;
-    char buf[BUFSIZE];
-    long total = 0;
-    char c;
-
-    fd = open(path, O_RDONLY);
-    if (fd < 0)
-        return -1;
-
-    num_lines = 0;
-    pos = 0;
-    while ((n = read(fd, buf, BUFSIZE)) > 0) {
-        total += n;
-        for (i = 0; i < n; i++) {
-            c = buf[i];
-            if (c == '\n') {
-                lines[num_lines][pos] = '\0';
-                num_lines++;
-                pos = 0;
-                if (num_lines >= MAX_LINES)
-                    break;
-            } else if (pos < MAX_LINE_LEN - 1) {
-                lines[num_lines][pos++] = c;
-            }
-        }
-        if (num_lines >= MAX_LINES) {
-            put_str(STDOUT_FILENO, "?  file truncated, too many lines\n");
-            break;
-        }
-    }
-    close(fd);
-    current_line = num_lines;
-    modified = 0;
-    return total;
+	if (nlines == 0 || a1 < 1 || a2 > nlines || a1 > a2) {
+		printf("?  invalid address\n");
+		return 1;
+	}
+	return 0;
 }
 
-static long write_file(const char *path)
+static long readfile(char *name)
 {
-    int fd, i, len;
-    long total = 0;
+	FILE *f;
+	char *s;
+	long n = 0;
 
-    fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0644);
-    if (fd < 0)
-        return -1;
-
-    for (i = 0; i < num_lines; i++) {
-        len = strlen(lines[i]);
-        write(fd, lines[i], len);
-        write(fd, "\n", 1);
-        total += len + 1;
-    }
-    close(fd);
-    modified = 0;
-    return total;
+	if ((f = fopen(name, "r")) == NULL)
+		return -1;
+	while ((s = getline1(f)) != NULL) {
+		insert(nlines, s);
+		n += strlen(s) + 1;
+	}
+	fclose(f);
+	cur = nlines;
+	return n;
 }
 
-static void print_help(void)
+static long writefile(char *name)
 {
-    put_str(STDOUT_FILENO, "Commands (address optional unless noted):\n");
-    put_str(STDOUT_FILENO, "  a        append text after addressed line (end with '.')\n");
-    put_str(STDOUT_FILENO, "  i        insert text before addressed line (end with '.')\n");
-    put_str(STDOUT_FILENO, "  c        change addressed line(s) - delete then insert\n");
-    put_str(STDOUT_FILENO, "  d        delete addressed line(s)\n");
-    put_str(STDOUT_FILENO, "  p        print addressed line(s)\n");
-    put_str(STDOUT_FILENO, "  n        print addressed line(s) WITH line numbers\n");
-    put_str(STDOUT_FILENO, "  =        print addressed line number\n");
-    put_str(STDOUT_FILENO, "  w [file] write buffer to file (default: current filename)\n");
-    put_str(STDOUT_FILENO, "  q        quit (warns once if unsaved changes exist)\n");
-    put_str(STDOUT_FILENO, "  Q        quit without saving, no warning\n");
-    put_str(STDOUT_FILENO, "  h/help   show this help\n");
-    put_str(STDOUT_FILENO, "Addresses: n | . (current) | $ (last) | a,b (range)\n");
-    put_str(STDOUT_FILENO, "An address alone prints that line. Blank input advances\n");
-    put_str(STDOUT_FILENO, "to and prints the next line.\n");
+	FILE *f;
+	long n = 0;
+	int i;
+
+	if ((f = fopen(name, "w")) == NULL)
+		return -1;
+	for (i = 0; i < nlines; i++) {
+		fputs(lines[i], f);
+		putc('\n', f);
+		n += strlen(lines[i]) + 1;
+	}
+	if (fclose(f) != 0)
+		return -1;
+	modified = 0;
+	return n;
 }
 
-/* Prints lines [from..to] (1-based, inclusive). When with_numbers is
-   set, each line is prefixed with its line number and a tab - this is
-   what the 'n' command uses to answer "which line number is this?". */
-static void print_lines(int from, int to, int with_numbers)
+static void help(void)
 {
-    int i;
-
-    for (i = from; i <= to; i++) {
-        if (with_numbers) {
-            put_uint(STDOUT_FILENO, i);
-            put_str(STDOUT_FILENO, "\t");
-        }
-        put_str(STDOUT_FILENO, lines[i - 1]);
-        put_str(STDOUT_FILENO, "\n");
-    }
-    current_line = to;
+	fputs("a        append after the line (end input with \".\")\n"
+	      "i        insert before the line\n"
+	      "c        change lines\n"
+	      "d        delete lines\n"
+	      "p        print lines\n"
+	      "n        print lines with numbers\n"
+	      "=        print the line number\n"
+	      "w [file] write the buffer\n"
+	      "q        quit (warns once if modified)\n"
+	      "Q        quit without saving\n"
+	      "h        this help\n"
+	      "Addresses: n . $ a,b ,   An address alone prints the line,\n"
+	      "an empty line prints the next one.\n", stdout);
 }
 
-static int do_command(void)
+/* Returns 1 to quit. */
+static int run(void)
 {
-    if (cmd == 'a') {
-        int insert_pos;
-        if (num_lines == 0) {
-            insert_pos = 0;
-        } else if (addr2 < 0 || addr2 > num_lines) {
-            put_str(STDOUT_FILENO, "?  invalid address\n");
-            return 0;
-        } else {
-            insert_pos = addr2;
-        }
-        read_text_until_dot(insert_pos);
-        quit_warned = 0;
-        return 0;
-    }
+	int i;
+	long n;
+	char *name;
 
-    if (cmd == 'i') {
-        int insert_pos;
-        if (num_lines == 0) {
-            insert_pos = 0;
-        } else if (addr1 < 1 || addr1 > num_lines) {
-            put_str(STDOUT_FILENO, "?  invalid address\n");
-            return 0;
-        } else {
-            insert_pos = addr1 - 1;
-        }
-        read_text_until_dot(insert_pos);
-        quit_warned = 0;
-        return 0;
-    }
-
-    if (cmd == 'd') {
-        int count, dst, src;
-        if (num_lines == 0 || addr1 < 1 || addr2 > num_lines || addr1 > addr2) {
-            put_str(STDOUT_FILENO, "?  invalid address\n");
-            return 0;
-        }
-        count = addr2 - addr1 + 1;
-        dst = addr1 - 1;
-        src = addr2;
-        while (src < num_lines) {
-            strcpy(lines[dst], lines[src]);
-            dst++;
-            src++;
-        }
-        num_lines -= count;
-        modified = 1;
-        current_line = (addr1 > num_lines) ? num_lines : addr1;
-        quit_warned = 0;
-        return 0;
-    }
-
-    if (cmd == 'c') {
-        int count, dst, src;
-        if (num_lines == 0 || addr1 < 1 || addr2 > num_lines || addr1 > addr2) {
-            put_str(STDOUT_FILENO, "?  invalid address\n");
-            return 0;
-        }
-        count = addr2 - addr1 + 1;
-        dst = addr1 - 1;
-        src = addr2;
-        while (src < num_lines) {
-            strcpy(lines[dst], lines[src]);
-            dst++;
-            src++;
-        }
-        num_lines -= count;
-        modified = 1;
-        read_text_until_dot(addr1 - 1);
-        quit_warned = 0;
-        return 0;
-    }
-
-    if (cmd == 'p') {
-        if (num_lines == 0 || addr1 < 1 || addr2 > num_lines || addr1 > addr2) {
-            put_str(STDOUT_FILENO, "?  invalid address\n");
-            return 0;
-        }
-        print_lines(addr1, addr2, 0);
-        quit_warned = 0;
-        return 0;
-    }
-
-    if (cmd == 'n') {
-        if (num_lines == 0 || addr1 < 1 || addr2 > num_lines || addr1 > addr2) {
-            put_str(STDOUT_FILENO, "?  invalid address\n");
-            return 0;
-        }
-        print_lines(addr1, addr2, 1);
-        quit_warned = 0;
-        return 0;
-    }
-
-    if (cmd == '=') {
-        put_uint(STDOUT_FILENO, addr2);
-        put_str(STDOUT_FILENO, "\n");
-        quit_warned = 0;
-        return 0;
-    }
-
-    if (cmd == 'w') {
-        long bytes;
-        char *wname;
-
-        rstrip(rest);
-        wname = (*rest) ? rest : filename;
-        if (!*wname) {
-            put_str(STDOUT_FILENO, "?  no filename\n");
-            return 0;
-        }
-        bytes = write_file(wname);
-        if (bytes < 0) {
-            put_str(STDOUT_FILENO, "?  cannot write file\n");
-            return 0;
-        }
-        put_uint(STDOUT_FILENO, bytes);
-        put_str(STDOUT_FILENO, "\n");
-        if (!filename[0])
-            strcpy(filename, wname);
-        quit_warned = 0;
-        return 0;
-    }
-
-    if (cmd == 'q') {
-        if (modified && !quit_warned) {
-            put_str(STDOUT_FILENO, "?  buffer modified - w to save, or q again to quit anyway\n");
-            quit_warned = 1;
-            return 0;
-        }
-        return 1;
-    }
-
-    if (cmd == 'Q')
-        return 1;
-
-    if (cmd == 'h') {
-        print_help();
-        quit_warned = 0;
-        return 0;
-    }
-
-    put_str(STDOUT_FILENO, "?  unknown command\n");
-    return 0;
+	if (cmd != 'q')
+		warned = 0;
+	switch (cmd) {
+	case 'a':
+		if (a2 < 0 || a2 > nlines)
+			printf("?  invalid address\n");
+		else
+			append(a2);
+		break;
+	case 'i':
+		if (a1 < 0 || a1 > nlines)
+			printf("?  invalid address\n");
+		else
+			append(a1 > 0 ? a1 - 1 : 0);
+		break;
+	case 'c':
+		if (badrange())
+			break;
+		delete(a1, a2);
+		modified = 1;
+		append(a1 - 1);
+		break;
+	case 'd':
+		if (badrange())
+			break;
+		delete(a1, a2);
+		modified = 1;
+		cur = a1 > nlines ? nlines : a1;
+		break;
+	case 'p':
+	case 'n':
+		if (badrange())
+			break;
+		for (i = a1; i <= a2; i++) {
+			if (cmd == 'n')
+				printf("%d\t", i);
+			printf("%s\n", lines[i - 1]);
+		}
+		cur = a2;
+		break;
+	case '=':
+		printf("%d\n", a2);
+		break;
+	case 'w':
+		name = *rest ? rest : filename;
+		if (name == NULL) {
+			printf("?  no file name\n");
+			break;
+		}
+		if ((n = writefile(name)) < 0) {
+			printf("?  %s: %s\n", name, strerror(errno));
+			break;
+		}
+		printf("%ld\n", n);
+		if (filename == NULL)
+			filename = xstrdup(name);
+		break;
+	case 'q':
+		if (modified && !warned) {
+			printf("?  buffer modified - w to save, q again to quit\n");
+			warned = 1;
+			break;
+		}
+		return 1;
+	case 'Q':
+		return 1;
+	case 'h':
+		help();
+		break;
+	default:
+		printf("?  unknown command\n");
+	}
+	return 0;
 }
 
 int main(int argc, char **argv)
 {
-    char cmdline[MAX_LINE_LEN];
-    int len;
-    long bytes;
+	char *s;
+	long n;
 
-    num_lines = 0;
-    current_line = 0;
-    modified = 0;
-    quit_warned = 0;
-    filename[0] = '\0';
-
-    if (argc > 1) {
-        strcpy(filename, argv[1]);
-        bytes = load_file(filename);
-        if (bytes < 0) {
-            put_str(STDOUT_FILENO, "?\n");
-        } else {
-            put_uint(STDOUT_FILENO, bytes);
-            put_str(STDOUT_FILENO, "\n");
-        }
-    }
-
-    for (;;) {
-        put_str(STDOUT_FILENO, "*");
-        len = read_line(cmdline, MAX_LINE_LEN);
-        if (len < 0)
-            break;
-        parse_command(cmdline);
-        if (do_command())
-            break;
-    }
-
-    return 0;
+	if (argc > 2) {
+		fprintf(stderr, "usage: ed [file]\n");
+		return 1;
+	}
+	if (argc == 2) {
+		filename = argv[1];
+		if ((n = readfile(filename)) < 0)
+			printf("?  %s: %s\n", filename, strerror(errno));
+		else
+			printf("%ld\n", n);
+	}
+	for (;;) {
+		printf("*");
+		fflush(stdout);
+		if ((s = getline1(stdin)) == NULL)
+			break;
+		parse(s);
+		if (run())
+			break;
+	}
+	return 0;
 }
