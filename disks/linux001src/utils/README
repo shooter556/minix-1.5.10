@@ -1,0 +1,42 @@
+Small utilities for Linux 0.01, cross-built on Minix-386 with gcc-1.40
+and the Linux 0.01 libc (disk linux001libc, installed in /usr/local/linux).
+ls, cp, mv, rm, ln, mkdir, rmdir, chmod, chown, touch, du, ... come from
+GNU fileutils 3.1 instead.
+
+  basename string [suffix]          od [-bcdox] [file]
+  cat [-u] [file...]                sleep seconds
+  cmp [-l | -s] file1 file2         sort [-bfnru] [-o output] [file...]
+  cut -c list | -f list [-d c] [-s] sync
+  date [-u] [mmddhhmm[yy]]          tail [-n [+]count | -count | +count] [file...]
+  dirname string                    tee [-ai] [file...]
+  ed [file]                         tr [-cds] string1 [string2]
+  env [-i] [name=value...] [cmd]    uniq [-c | -d | -u] [input [output]]
+  grep [-cilnsv] string [file...]   update   (/bin/update, run by init)
+  head [-n count | -count] [file...]
+  kill [-signal] pid... | kill -l   wc [-lwc] [file...]
+
+Options come before operands (Minix getopt does not reorder arguments).
+With no file argument the filters read stdin; "-" is stdin too.
+
+Limits:
+- grep matches a fixed string, not a regular expression.
+- tail and sort read the whole input into memory.
+- sort -n compares the leading integer only.
+- 0.01's kill() always returns 0, so kill cannot report a wrong pid.
+- date with an argument sets the clock (stime), root only.  0.01 keeps
+  the CMOS time as is; with TZ unset local time is the CMOS time.
+- ed prompts with "*" and explains errors, unlike the real ed.
+- grep -i and sort -f do not work: tolower() in 0.01's <ctype.h> adds
+  ('a'+'A') instead of ('a'-'A').  The header is left as Linus wrote it
+  (fixed in 0.10).
+
+Build, in Minix (this floppy mounted on /fd1, Linux root fs on /linux);
+the sources stay on the Linux fs, next to /usr/src/linux:
+    mkdir /linux/usr/src/utils
+    cd /fd1/utils
+    for f in *; do cp $f /linux/usr/src/utils/$f; done
+    cd /linux/usr/src/utils
+    make
+    mkdir /linux/usr/bin          (if it does not exist yet)
+    make install
+make install copies update to /linux/bin and the rest to /linux/usr/bin.
