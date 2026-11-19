@@ -14,6 +14,9 @@ linux.cdif  - shell.c:   SIGBUS/SIGSYS do not exist in 0.01
 dumbterm.cdif - readline: with no /etc/termcap (0.01 has none) tgetent fails
               and screenwidth stays 0, then the redisplay divides by
               screenwidth/3: "divide error" at the first prompt.
+              term_cr also stays NULL; tputs (NULL) prints nothing, but
+              the redisplay believes the cursor went to column 0 and the
+              line gets garbled when editing a recalled history line.
 Makefile    - replaces the bash Makefile; links with gld against the
               Linux libc, readline objects built in the same make.
 
