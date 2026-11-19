@@ -1,0 +1,35 @@
+*** lib/eaccess.c
+--- lib/eaccess.c
+***************
+*** 40,45 ****
+--- 40,49 ----
+  #define GID_T int
+  #endif
+  
++ #ifdef linux
++ #undef NGROUPS_MAX		/* 0.01 has no getgroups () */
++ #endif
++ 
+  #include <errno.h>
+  #ifndef STDC_HEADERS
+  extern int errno;
+*** lib/rename.c
+--- lib/rename.c
+***************
+*** 35,40 ****
+--- 35,49 ----
+  
+    if (stat (from, &from_stats) == 0)
+      {
++ #ifdef linux
++       /* 0.01's link () only takes regular files, so there is no way
++ 	 to move a directory. */
++       if ((from_stats.st_mode & S_IFMT) != S_IFREG)
++ 	{
++ 	  errno = EPERM;
++ 	  return -1;
++ 	}
++ #endif
+        if (unlink (to) && errno != ENOENT)
+  	return -1;
+        if ((from_stats.st_mode & S_IFMT) == S_IFDIR)

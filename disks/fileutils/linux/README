@@ -1,0 +1,39 @@
+GNU fileutils 3.1 for Linux 0.01, cross-built on Minix-386.
+
+fileut31.tar.Z is fileutils-3.1.tar.Z as found in oldlinux.org's
+Linux-0.12/sources/usr.bin (files dated up to 1991-08-29, before 0.01).
+
+Needs: gcc-1.40, gld, gar, bison, and the libc from disk linux001libc
+installed in /usr/local/linux (include/, lib/libc.a, lib/crt0.o).
+
+Built: chgrp chown chmod cp dd du install ln dir vdir ls mkdir mv rm
+rmdir touch.  Not built: df (no statfs/ustat in 0.01), mknod and mkfifo
+(0.01's mknod returns ENOSYS), mvdir (see below).
+
+linux.cdif - eaccess.c: no getgroups () in 0.01 (NGROUPS_MAX is 0)
+           - rename.c:  0.01 has no rename (), and its link () only
+             takes regular files, so mv cannot move directories; fail
+             with EPERM instead of running mvdir.
+Makefile   - replaces configure and the three Makefiles: one make
+             without recursion, the configure results written out by
+             hand, links with gld against the Linux libc.
+
+Known limits on 0.01:
+- mv of a directory fails (EPERM); mv across file systems copies.
+- ls -l, chown, chgrp show/take numeric ids when /etc/passwd and
+  /etc/group are missing.
+- cp -r of device files fails (mknod).
+
+Build, in Minix (this floppy on /fd1, Linux root fs on /linux):
+    cd /linux/usr/src
+    cp /fd1/fileut31.tar.Z fileut31.tar.Z
+    16bcompress -d fileut31.tar.Z
+    tar xf fileut31.tar
+    rm fileut31.tar
+    cd fileutils-3.1
+    patch -p0 < /fd1/linux/linux.cdif
+    cp /fd1/linux/Makefile Makefile
+    make                    (again if make runs out of memory)
+    make install
+make install copies the programs to /linux/usr/bin (install as
+"install", built as src/ginstall).
