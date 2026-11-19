@@ -8,3 +8,4 @@ build*/
 origin/
 /repo-*.img
 /repo-*.flp
+tools/__pycache__
